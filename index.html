@@ -713,6 +713,55 @@
     font-family:var(--body); font-size:12px; padding:5px 10px; border-radius:4px; cursor:pointer;
   }
   .user-bar button:hover{border-color:var(--wood); color:var(--paper);}
+
+  /* ---------- Plano de planta ---------- */
+  .app.wide{max-width:1500px;}
+  .plano{
+    --pl-steel:#66727d; --pl-air:#5aa8e0; --pl-red:#e8604f; --pl-grid:#2b241d; --pl-woodk:#f0d9b8;
+    font-family:var(--body); font-size:14px; line-height:1.5;
+  }
+  .plano .pl-status{
+    font-family:var(--mono); font-size:12px; color:var(--paper-dim);
+    min-height:18px; margin-bottom:10px;
+  }
+  .plano .pl-status.err{color:#ff8a75;}
+  .plano .pl-scroll{overflow:auto; -webkit-overflow-scrolling:touch; border:1px solid var(--line); border-radius:6px; background:var(--bg);}
+  .plano svg{display:block; width:100%; height:auto; user-select:none; -webkit-user-select:none;}
+  .plano svg .el{cursor:grab;}
+  .plano svg .el.fixed{cursor:default;}
+  /* En pantalla táctil: deslizar sobre el piso o una zona sin seleccionar mueve la vista;
+     los demás elementos se arrastran. */
+  .plano svg .el *{touch-action:none;}
+  .plano svg .el.floor *{touch-action:pan-x pan-y;}
+  .plano svg.multi, .plano svg.multi *{touch-action:none;}
+  .plano .lbl{font-family:var(--display); font-weight:500;}
+  .plano .pl-tools{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:12px 0;}
+  .plano .pl-tools label{display:flex; gap:8px; align-items:center; min-height:38px; padding:0 6px; cursor:pointer; color:var(--paper);}
+  .plano .pl-tools input[type=checkbox]{width:18px; height:18px; accent-color:var(--orange);}
+  .plano .pl-hint{font-size:13px; color:var(--paper-dim); margin:0 0 22px; max-width:95ch;}
+  .plano .settings-bar{gap:12px;}
+  .plano .settings-bar .field input{width:110px;}
+  .plano .settings-bar .field.wide input{width:100%;}
+  .plano .pl-params{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr));}
+  .plano .settings-bar.pl-params .field input{width:100%;}
+  .plano .pl-params .field{justify-content:flex-end;}
+  .plano .pl-acts{display:flex; flex-wrap:wrap; gap:8px; flex-basis:100%;}
+  .plano .pl-none{margin:0; color:var(--paper-dim); flex-basis:100%;}
+  .plano .pl-kpis{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin-bottom:22px;}
+  .plano .pl-kpis b{display:block; font-family:var(--display); font-size:clamp(26px,3.4vw,38px); line-height:1.15; color:var(--wood);}
+  .plano .pl-kpis span{font-size:12.5px; color:var(--paper-dim);}
+  .plano .pl-kpis .warn b{color:var(--pl-red);}
+  .plano .bad{color:#ff8a75; font-weight:600;}
+  .plano .pl-two{display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:32px;}
+  .plano .pl-two .table-scroll .cutlist{min-width:0;}
+  .plano .pl-two .table-scroll::after{content:none;}
+  .plano textarea{
+    width:100%; min-height:110px; background:var(--bg); color:var(--paper);
+    border:1px solid var(--line); border-radius:4px; font-family:var(--mono); font-size:13px; padding:9px 10px; margin:10px 0;
+  }
+  .plano details.grafico-rules{margin-top:14px;}
+  @media (max-width:900px){ .plano .pl-two{grid-template-columns:minmax(0,1fr);} }
+  @media (max-width:700px){ .plano .pl-kpis{grid-template-columns:repeat(2,minmax(0,1fr));} }
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -770,6 +819,10 @@
     <button class="tab-btn" id="tabBtnVentas" onclick="switchTab('ventas')">
       <span class="tab-label">Ventas</span>
       <span class="tab-desc">Registra ventas de tarimas y ventas totales por mes</span>
+    </button>
+    <button class="tab-btn" id="tabBtnPlano" onclick="switchTab('plano')">
+      <span class="tab-label">Plano</span>
+      <span class="tab-desc">Acomodo de la planta de producción de tarimas</span>
     </button>
   </div>
 
@@ -1533,6 +1586,99 @@
 
   </div>
 
+  <div id="tabPlano" class="tab-panel">
+  <div class="plano">
+    <div class="pl-status" id="plStatus" role="status">Cargando el plano compartido…</div>
+    <div id="plBody" inert>
+
+    <div class="pl-scroll" id="plScroll"><svg id="plSvg" aria-label="Plano de la nave a escala"></svg></div>
+
+    <div class="pl-tools">
+      <button class="btn btn-ghost" id="plOut" aria-label="Alejar">−</button>
+      <button class="btn btn-ghost" id="plIn" aria-label="Acercar">+</button>
+      <button class="btn btn-ghost" id="plFit">Ver completo</button>
+      <button class="btn btn-ghost" id="plUndo">Deshacer</button>
+      <label><input type="checkbox" id="plMulti"> Seleccionar varios</label>
+      <label><input type="checkbox" id="plFlow" checked> Mostrar recorridos</label>
+    </div>
+    <p class="pl-hint">Arrastra cualquier máquina, tarima o zona; cada cuadro es 1 m. Para mover varios juntos, activa “Seleccionar varios”, toca cada elemento o encierra completos los que quieras en un recuadro, y arrastra uno de ellos. En computadora también sirve la tecla Shift. En celular, toca primero una zona para poder arrastrarla.</p>
+
+    <div class="section-title">Elemento seleccionado</div>
+    <div class="settings-bar" id="plEd"></div>
+
+    <div class="section-title">Agregar elemento</div>
+    <div class="settings-bar">
+      <div class="field"><label for="plNK">Tipo</label>
+        <select id="plNK">
+          <option value="tar">Tarima</option><option value="maq">Máquina</option><option value="zona">Zona o almacén</option>
+          <option value="op">Operador</option><option value="obs">Muro, columna u obstáculo</option><option value="fijo">Portón o puerta</option>
+        </select></div>
+      <div class="field wide"><label for="plNN">Nombre</label><input id="plNN" placeholder="Ej. Tarimas vacías"></div>
+      <div class="field"><label for="plNW">Largo (m)</label><input id="plNW" type="number" step="0.1" min="0.1"></div>
+      <div class="field"><label for="plNH">Ancho (m)</label><input id="plNH" type="number" step="0.1" min="0.1"></div>
+      <button class="btn btn-primary" id="plAdd">+ Agregar</button>
+    </div>
+
+    <div class="section-title">Espacio de la nave</div>
+    <div class="settings-bar">
+      <div class="field"><label for="plL">Largo total (m)</label><input id="plL" type="number" step="0.5" min="4" max="200"></div>
+      <div class="field"><label for="plA">Ancho total (m)</label><input id="plA" type="number" step="0.5" min="4" max="200"></div>
+      <div class="field"><label for="plSide">Agregar espacio hacia</label>
+        <select id="plSide">
+          <option value="der">La derecha</option><option value="izq">La izquierda (portón)</option>
+          <option value="fondo">El fondo (muro del aire)</option><option value="frente">El muro de enfrente</option>
+        </select></div>
+      <div class="field"><label for="plM">Metros (− para quitar)</label><input id="plM" type="number" step="0.5" value="1"></div>
+      <button class="btn btn-primary" id="plGrow">Aplicar</button>
+    </div>
+
+    <div class="section-title">Versiones guardadas</div>
+    <div class="settings-bar">
+      <div class="field wide"><label for="plVN">Nombre de la versión</label><input id="plVN" placeholder="Ej. Opción con 3 líneas"></div>
+      <button class="btn btn-primary" id="plVSave">Guardar versión</button>
+      <div style="flex-basis:100%"><div class="library" id="plVers"></div></div>
+    </div>
+
+    <details class="grafico-rules">
+      <summary>Copiar o traer un acomodo en texto</summary>
+      <p>Pega aquí el texto de “Copiar plano (texto)” de la app anterior y presiona “Traer acomodo”.</p>
+      <textarea id="plTxt" aria-label="Texto del plano"></textarea>
+      <div class="pl-acts">
+        <button class="btn btn-primary" id="plImp">Traer acomodo</button>
+        <button class="btn btn-ghost" id="plCopy">Copiar plano (texto)</button>
+        <button class="btn btn-ghost" id="plReset">Volver al acomodo base</button>
+      </div>
+    </details>
+
+    <div class="section-title">Recorridos y producción</div>
+    <div class="pl-kpis">
+      <div><b id="plKM">0 m</b><span>recorridos con patín o montacargas por día</span></div>
+      <div><b id="plKV">0</b><span>viajes de tarima por día</span></div>
+      <div><b id="plKT">0</b><span>tarimas de block por día (2 líneas)</span></div>
+      <div id="plKAw"><b id="plKA">0</b><span>avisos de alcance o choque</span></div>
+    </div>
+    <div class="settings-bar pl-params" id="plParams"></div>
+    <p class="pl-hint">La meta mensual se reparte mitad y mitad entre las dos líneas. Las cargas por tarima, los polines por viaje y la tarima de barrote son supuestos para estimar viajes; cámbialos por lo que realmente cabe. Los elementos que agregues cuentan para choques y espacio, pero no suman viajes. Distancia en ángulo recto entre centros.</p>
+
+    <div class="pl-two">
+      <div>
+        <div class="section-title">Recorridos de material por día</div>
+        <div class="table-scroll"><table class="cutlist"><thead><tr><th>Recorrido</th><th class="num">Viajes/día</th><th class="num">Distancia</th><th class="num">m/día</th></tr></thead><tbody id="plTFlow"></tbody></table></div>
+      </div>
+      <div>
+        <div class="section-title">Números del día</div>
+        <div class="table-scroll"><table class="cutlist"><tbody id="plTNum"></tbody></table></div>
+        <details class="grafico-rules"><summary>Acceso del montacargas, tarima por tarima</summary>
+        <div class="table-scroll"><table class="cutlist"><thead><tr><th>Tarima</th><th class="num">Al pasillo</th><th>Estado</th></tr></thead><tbody id="plTFork"></tbody></table></div>
+        </details><details class="grafico-rules"><summary>Alcance del operador, tarima por tarima</summary>
+        <div class="table-scroll"><table class="cutlist"><thead><tr><th>Tarima</th><th>Máquina</th><th class="num">Separación</th><th>Estado</th></tr></thead><tbody id="plTReach"></tbody></table></div></details>
+      </div>
+    </div>
+
+    </div>
+  </div>
+  </div>
+
 </div>
 
 <div class="modal-overlay" id="modalOverlay">
@@ -1616,6 +1762,8 @@ async function iniciarSesionGoogle(){
 }
 
 async function cerrarSesion(){
+  // Termina de guardar el plano si quedó un cambio pendiente (máximo 3 s)
+  await Promise.race([Plano.flush(), new Promise(r => setTimeout(r, 3000))]);
   desuscribirDatosCompartidos();
   await auth.signOut();
 }
@@ -2061,6 +2209,11 @@ const HEADER_INFO = {
     title: 'Ventas',
     sub: 'registro de ventas de tarimas y ventas totales por mes',
     stamp: 'finanzas'
+  },
+  plano: {
+    title: 'Plano <span>de Planta</span>',
+    sub: 'acomodo de máquinas, tarimas y almacenes a escala',
+    stamp: 'producción'
   }
 };
 
@@ -2071,18 +2224,22 @@ function switchTab(name){
   const isClientes = name === 'clientes';
   const isGastos = name === 'gastos';
   const isVentas = name === 'ventas';
+  const isPlano = name === 'plano';
   $('tabCosto').classList.toggle('active', isCosto);
   $('tabPedido').classList.toggle('active', isPedido);
   $('tabGrafico').classList.toggle('active', isGrafico);
   $('tabClientes').classList.toggle('active', isClientes);
   $('tabGastos').classList.toggle('active', isGastos);
   $('tabVentas').classList.toggle('active', isVentas);
+  $('tabPlano').classList.toggle('active', isPlano);
+  $('appRoot').classList.toggle('wide', isPlano);
   $('tabBtnCosto').classList.toggle('active', isCosto);
   $('tabBtnPedido').classList.toggle('active', isPedido);
   $('tabBtnGrafico').classList.toggle('active', isGrafico);
   $('tabBtnClientes').classList.toggle('active', isClientes);
   $('tabBtnGastos').classList.toggle('active', isGastos);
   $('tabBtnVentas').classList.toggle('active', isVentas);
+  $('tabBtnPlano').classList.toggle('active', isPlano);
 
   const info = HEADER_INFO[name] || HEADER_INFO.costo;
   $('headerTitle').innerHTML = info.title;
@@ -2275,13 +2432,14 @@ async function iniciarDatosCompartidos(){
   suscribirGastos();
   suscribirVentas();
   suscribirCertificados();
+  Plano.suscribir();
 }
 
 // Refuerzo extra para las pestañas en móvil: además del onclick en el HTML,
 // las enlazamos también aquí con addEventListener y con touchend, por si el
 // navegador del celular maneja el toque distinto a un clic de mouse.
 (function bindTabButtonsRobustly(){
-  const map = { tabBtnCosto: 'costo', tabBtnPedido: 'pedido', tabBtnGrafico: 'grafico', tabBtnClientes: 'clientes', tabBtnGastos: 'gastos', tabBtnVentas: 'ventas' };
+  const map = { tabBtnCosto: 'costo', tabBtnPedido: 'pedido', tabBtnGrafico: 'grafico', tabBtnClientes: 'clientes', tabBtnGastos: 'gastos', tabBtnVentas: 'ventas', tabBtnPlano: 'plano' };
   Object.keys(map).forEach(btnId => {
     const el = document.getElementById(btnId);
     if(!el) return;
@@ -4799,6 +4957,407 @@ async function generarCertificadoTratamientoPDF(){
   await fillNextHtFolioIntoField();
   $('graficoMsg').textContent = 'Certificado "' + folio + '" descargado.';
 }
+
+/* ================= Plano de planta (acomodo de producción) =================
+   El acomodo vive en Firestore: config/plano (el actual) y
+   config/plano_versiones (copias con nombre). Todo queda dentro de Plano para
+   no chocar con los nombres del resto de la app. */
+const Plano = (() => {
+  const P=[1.22,1.02], R=[1.02,1.22];
+  const ZON=[
+   {id:'pas',k:'zona',c:'',n:'Pasillo de montacargas (3.5 m libres, a todo lo largo)',x:0,y:4.25,w:36,h:3.5,dash:1},
+   {id:'mpA',k:'zona',c:'',n:'Materia prima línea 1 (tabla + polín, hacia arriba)',x:0.3,y:0.3,w:7.3,h:3.95},
+   {id:'pt1',k:'zona',c:'',n:'Producto terminado línea 1',x:7.8,y:0.3,w:6.6,h:3.95},
+   {id:'mpB',k:'zona',c:'',n:'Materia prima línea 2 y barrote (tabla + polín, hacia arriba)',x:14.6,y:0.3,w:7.3,h:3.95},
+   {id:'pt2',k:'zona',c:'',n:'Producto terminado línea 2',x:22.1,y:0.3,w:6.8,h:3.95},
+   {id:'ptb',k:'zona',c:'',n:'Tarima de barrote terminada',x:29.1,y:0.3,w:4.3,h:3.95},
+   {id:'res',k:'zona',c:'',n:'Residuos y tarimas vacías',x:33.6,y:0.3,w:2.1,h:3.95},
+   {id:'bar',k:'maq',c:'Armadora de barrote',n:'Armadora de tarima de barrote',x:30.4,y:10.2,w:3,h:1.5},
+   {id:'BB',k:'tar',c:'Barrotes',n:'Barrote: barrotes',x:29.8,y:7.88,w:P[0],h:P[1]},
+   {id:'BT',k:'tar',c:'Tablas',n:'Barrote: tablas',x:31.05,y:7.88,w:P[0],h:P[1]},
+   {id:'BO',k:'tar',c:'Termin.',n:'Barrote: tarimas terminadas (pila)',x:32.3,y:7.78,w:R[0],h:R[1]},
+   {id:'ob1',k:'op',c:'',n:'Operador barrote 1',x:31.2,y:9.4,w:0.6,h:0.6},
+   {id:'ob2',k:'op',c:'',n:'Operador barrote 2',x:32.4,y:9.4,w:0.6,h:0.6},
+   {id:'puerta',k:'fijo',c:'Portón',n:'Portón de carga y embarque (supuesto)',x:-0.3,y:4.25,w:0.3,h:3.5},
+   {id:'aire',k:'aire',c:'Aire',n:'Línea de aire y electricidad a todo lo largo del muro del fondo',x:0,y:12,w:36,h:0.22}
+  ];
+  const CELL=[
+   {id:'sie',k:'maq',c:'Sierra de péndulo',n:'Sierra de péndulo',x:23.3,y:1.6,w:3,h:1.5},
+   {id:'arm',k:'maq',c:'Armadora de tarimas',n:'Armadora de tarimas',x:29.4,y:0.4,w:1.8,h:1.6},
+   {id:'pie',k:'maq',c:'Armadora de piernas',n:'Armadora de piernas',x:32.5,y:0.4,w:1.6,h:1.3},
+   {id:'sE',k:'tar',c:'Cortar',n:'Sierra: tablas o polines por cortar',x:22,y:1.84,w:P[0],h:P[1]},
+   {id:'sS',k:'tar',c:'Dimens.',n:'Sierra: tablas dimensionadas / tacones',x:26.4,y:1.84,w:P[0],h:P[1]},
+   {id:'sR',k:'tar',c:'Residuo',n:'Sierra: residuos de madera',x:24.2,y:3.15,w:P[0],h:P[1]},
+   {id:'T40',k:'tar',c:'T 40″',n:'Tablas de 40″',x:28,y:3.1,w:P[0],h:P[1]},
+   {id:'T41',k:'tar',c:'T 41.5″',n:'Tablas de 41.5″',x:29.3,y:3.1,w:P[0],h:P[1]},
+   {id:'T20',k:'tar',c:'T 20″',n:'Tablas de 20″',x:30.6,y:3.1,w:P[0],h:P[1]},
+   {id:'TT',k:'tar',c:'Termin.',n:'Tarimas terminadas (pila)',x:31.9,y:3.1,w:P[0],h:P[1]},
+   {id:'T48',k:'tar',c:'T 48″',n:'Tablas de 48″',x:33.2,y:3.1,w:P[0],h:P[1]},
+   {id:'TA',k:'tar',c:'Tac 4.5',n:'Tacones de 4.5″',x:34.5,y:3.1,w:P[0],h:P[1]},
+   {id:'PI',k:'tar',c:'Piernas',n:'Piernas terminadas (compartida)',x:31.35,y:0.6,w:R[0],h:R[1]},
+   {id:'TB',k:'tar',c:'Tac 3.5',n:'Tacones de 3.5″',x:34.3,y:0.5,w:R[0],h:R[1]},
+   {id:'o1',k:'op',c:'',n:'Operador sierra',x:24.5,y:0.8,w:0.6,h:0.6},
+   {id:'o2',k:'op',c:'',n:'Operador armado 1',x:29.5,y:2.2,w:0.6,h:0.6},
+   {id:'o3',k:'op',c:'',n:'Operador armado 2',x:30.5,y:2.2,w:0.6,h:0.6},
+   {id:'o4',k:'op',c:'',n:'Operador piernas',x:33,y:2,w:0.6,h:0.6}
+  ];
+  const LINES=[['A',1,-21.6],['B',2,-7]];
+  const DEF=[...ZON,...LINES.flatMap(([s,l,dx])=>CELL.map(e=>({...e,id:e.id+s,x:+(e.x+dx).toFixed(2),n:e.n+' · línea '+l,c:e.k==='maq'?e.c+' '+l:e.c,y:+(12-e.y-e.h).toFixed(2)})))];
+  const REACH={bar:['BB','BT','BO']};
+  for(const [s] of LINES){REACH['sie'+s]=['sE','sS','sR'].map(i=>i+s);REACH['pie'+s]=['T48','TA','TB','PI'].map(i=>i+s);REACH['arm'+s]=['PI','T40','T41','T20','TT'].map(i=>i+s)}
+  const FORK=['BB','BT','BO',...['A','B'].flatMap(s=>['sE','sR','TT','sS','T40','T41','T20','T48','TA'].map(i=>i+s))];
+  const KINDS={tar:['Tarima',1.22,1.02],maq:['Máquina',2,1.2],zona:['Zona',4,3],op:['Operador',0.6,0.6],obs:['Obstáculo',0.4,0.4],fijo:['Portón',0.3,3]};
+  const PARAMS=[['mes','Tarimas al mes',5000,100],['dias','Días hábiles al mes',23.5,0.5],['tab','Tablas por tarima cargada',600,50],['tac','Tacones por tarima cargada',1000,50],['pol','Polines por viaje',60,5],['pila','Tarimas por pila terminada',20,1],['tb','Tarimas de barrote al día',40,5],['ntb','Tablas por tarima de barrote',11,1]];
+
+  const clone=o=>JSON.parse(JSON.stringify(o));
+  const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  const f1=n=>n.toLocaleString('es-MX',{maximumFractionDigits:1});
+  const f0=n=>Math.round(n).toLocaleString('es-MX');
+  const newId=k=>k+'_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+  // Estado: elementos, medidas de la nave y parámetros de cálculo
+  let els=clone(DEF), L=36, A=12, par=Object.fromEntries(PARAMS.map(p=>[p[0],p[2]]));
+  let sel=null, hist=[], drag=null, zoom=1, versiones=[];
+  const group=new Set();
+
+  const byId=id=>els.find(e=>e.id===id);
+  const state=()=>({els,L,A,par});
+  const snap=()=>JSON.stringify({els,L,A});
+  const push=()=>{hist.push(snap());if(hist.length>60)hist.shift()};
+  const restore=s=>{const o=JSON.parse(s);els=o.els;L=o.L;A=o.A};
+  const refresh=()=>{draw();editor()};
+  const changed=()=>{refresh();queueSave()};
+
+  // Limpia lo que llega de la base o de una versión antes de dibujarlo
+  function apply(d){
+    const num=(v,f)=>Number.isFinite(+v)?+v:f;
+    const list=(Array.isArray(d.els)?d.els:[]).filter(e=>e&&e.id&&(KINDS[e.k]||e.k==='aire'));
+    els=(list.length?list:clone(DEF)).map(e=>{const o={id:String(e.id),k:e.k,c:String(e.c||''),n:String(e.n||''),x:num(e.x,0),y:num(e.y,0),w:Math.max(0.1,num(e.w,1)),h:Math.max(0.1,num(e.h,1))};if(e.dash)o.dash=1;return o});
+    L=Math.min(200,Math.max(4,num(d.L,36)));A=Math.min(200,Math.max(4,num(d.A,12)));
+    for(const p of PARAMS)par[p[0]]=num(d.par&&d.par[p[0]],p[2]);
+    for(const p of PARAMS)$('plP_'+p[0]).value=par[p[0]];
+  }
+
+  /* ---------- Guardado compartido ---------- */
+  let ready=false, dirty=false, timer=null, lastRev=null, pending=null;
+  const ref=()=>db.collection('config').doc('plano');
+  const refV=()=>db.collection('config').doc('plano_versiones');
+  function status(t,err){$('plStatus').textContent=t;$('plStatus').classList.toggle('err',!!err)}
+  function queueSave(){
+    if(!ready){status('No se pudo abrir el plano compartido: lo que cambies ahora no se guarda. Recarga la página.',true);return}
+    dirty=true;status('Guardando…');clearTimeout(timer);timer=setTimeout(flush,900);
+  }
+  async function flush(){
+    clearTimeout(timer);
+    if(!dirty||!ready)return;
+    dirty=false;const rev=lastRev=newId('r');
+    try{
+      await ref().set({...clone(state()),rev,updatedAt:new Date().toISOString(),updatedBy:currentUser?currentUser.email:null});
+      if(!dirty&&rev===lastRev)status('Guardado para todos.');
+    }catch(e){console.error(e);if(rev===lastRev)dirty=true;status('No se pudo guardar el plano. Revisa tu conexión y vuelve a mover algo para reintentar.',true)}
+  }
+  function receive(d){
+    apply(d);lastRev=d.rev;hist=[];refresh();
+    const f=d.updatedAt?new Date(d.updatedAt).toLocaleString('es-MX',{dateStyle:'medium',timeStyle:'short'}):'';
+    status('Última modificación: '+[f,d.updatedBy].filter(Boolean).join(' · '));
+  }
+  function suscribir(){
+    unsubscribers.push(ref().onSnapshot(s=>{
+      if(s.metadata.hasPendingWrites)return;
+      if(!s.exists){
+        if(s.metadata.fromCache)return; // sin conexión todavía: no sabemos si ya hay un plano guardado
+        if(!ready){ready=true;$('plBody').inert=false;status('Acomodo base. Se guarda para todos en cuanto cambies algo.')}
+        return;
+      }
+      const d=s.data(),first=!ready;ready=true;$('plBody').inert=false;
+      if(!first&&(d.rev===lastRev||dirty))return;
+      if(drag){pending=d;return}
+      receive(d);
+    },e=>{console.error(e);ready=false;$('plBody').inert=false;status('No se pudo abrir el plano compartido: lo que cambies ahora no se guarda. Recarga la página.',true)}));
+    unsubscribers.push(refV().onSnapshot(s=>{versiones=(s.exists&&s.data().lista)||[];drawVers()},e=>console.error(e)));
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
+  window.addEventListener('beforeunload',e=>{if(dirty){flush();e.preventDefault()}});
+
+  /* ---------- Versiones con nombre ---------- */
+  function drawVers(){
+    $('plVers').innerHTML=versiones.length?[...versiones].reverse().map(v=>`<div class="design-card"><h3>${esc(v.nombre)}</h3><div class="meta">${esc(new Date(v.fecha).toLocaleString('es-MX',{dateStyle:'medium',timeStyle:'short'}))}<br>${esc(v.por||'')}</div><div class="actions"><button class="btn btn-ghost" data-load="${esc(v.id)}">Abrir</button><button class="btn btn-ghost" data-del="${esc(v.id)}">Eliminar</button></div></div>`).join(''):'<div class="empty-library">Aún no hay versiones guardadas. Guarda una antes de probar un cambio grande.</div>';
+  }
+  $('plVers').addEventListener('click',async ev=>{
+    const b=ev.target.closest('button');if(!b)return;
+    const v=versiones.find(x=>x.id===(b.dataset.load||b.dataset.del));if(!v)return;
+    if(b.dataset.load){
+      if(!await customConfirm('¿Abrir "'+v.nombre+'"? Reemplaza el acomodo actual para todos. Si quieres conservar el actual, guárdalo antes como versión.'))return;
+      push();sel=null;group.clear();apply(JSON.parse(v.estado));changed();
+    }else{
+      if(!await customConfirm('¿Eliminar la versión "'+v.nombre+'"?'))return;
+      try{await refV().update({lista:firebase.firestore.FieldValue.arrayRemove(v)})}catch(e){console.error(e);customAlert('No se pudo eliminar la versión.')}
+    }
+  });
+  $('plVSave').onclick=async()=>{
+    const nombre=$('plVN').value.trim();
+    if(!nombre){customAlert('Ponle un nombre a la versión.');return}
+    const v={id:newId('v'),nombre,fecha:new Date().toISOString(),por:currentUser?currentUser.email:'',estado:JSON.stringify(state())};
+    try{await refV().set({lista:firebase.firestore.FieldValue.arrayUnion(v)},{merge:true});$('plVN').value='';customAlert('Versión "'+nombre+'" guardada.')}
+    catch(e){console.error(e);customAlert('No se pudo guardar la versión. Intenta de nuevo.')}
+  };
+
+  /* ---------- Cálculos ---------- */
+  const ctr=e=>[e.x+e.w/2,e.y+e.h/2];
+  const man=(a,b)=>{const p=ctr(a),q=ctr(b);return Math.abs(p[0]-q[0])+Math.abs(p[1]-q[1])};
+  const gap=(a,b)=>{const dx=Math.max(0,a.x-(b.x+b.w),b.x-(a.x+a.w)),dy=Math.max(0,a.y-(b.y+b.h),b.y-(a.y+a.h));return Math.hypot(dx,dy)};
+  const hit=(a,b)=>a.x<b.x+b.w-0.01&&b.x<a.x+a.w-0.01&&a.y<b.y+b.h-0.01&&b.y<a.y+a.h-0.01;
+  const isSolid=e=>e.k==='maq'||e.k==='tar'||e.k==='obs';
+  function params(){const v=Object.fromEntries(PARAMS.map(p=>[p[0],Math.max(0.0001,par[p[0]]||0)]));v.tpd=v.mes/v.dias;return v}
+  function flows(){
+    const p=params(),t=p.tpd/2,m=1.05,out=[],pol=(6*t/10+3*t/13)*m;
+    for(const [s,l] of LINES){const N=' · L'+l;out.push(
+      ['mp'+s,'sE'+s,'Materia prima → sierra (tablas)'+N,18*t*m/p.tab],
+      ['mp'+s,'sE'+s,'Materia prima → sierra (polines)'+N,pol/p.pol],
+      ['sS'+s,'T40'+s,'Sierra → tablas de 40″'+N,10*t/p.tab],
+      ['sS'+s,'T41'+s,'Sierra → tablas de 41.5″'+N,3*t/p.tab],
+      ['sS'+s,'T20'+s,'Sierra → tablas de 20″'+N,4*t/p.tab],
+      ['sS'+s,'T48'+s,'Sierra → tablas de 48″'+N,3*t/p.tab],
+      ['sS'+s,'TA'+s,'Sierra → tacones de 4.5″'+N,6*t/p.tac],
+      ['sS'+s,'TB'+s,'Sierra → tacones de 3.5″'+N,3*t/p.tac],
+      ['sR'+s,'res','Residuos → patio (supuesto 1 al día)'+N,1],
+      ['TT'+s,s==='A'?'pt1':'pt2','Tarimas terminadas → embarque'+N,t/p.pila])}
+    out.push(['mpB','BB','Materia prima → barrotes (tarima de barrote)',3*p.tb*m/p.pol],
+      ['mpB','BT','Materia prima → tablas (tarima de barrote)',p.ntb*p.tb*m/p.tab],
+      ['BO','ptb','Tarima de barrote → embarque',p.tb/p.pila]);
+    return out.filter(f=>byId(f[0])&&byId(f[1])).map(f=>({a:byId(f[0]),b:byId(f[1]),n:f[2],v:f[3],d:man(byId(f[0]),byId(f[1]))}));
+  }
+  function issues(){
+    const reach=[],clash=new Set(),fork=[],solid=els.filter(isSolid);
+    for(const m in REACH){const M=byId(m);if(!M)continue;for(const t of REACH[m]){const T=byId(t);if(T)reach.push({t:T,m:M,g:gap(T,M),ok:gap(T,M)<=1.5})}}
+    for(let i=0;i<solid.length;i++)for(let j=i+1;j<solid.length;j++)if(hit(solid[i],solid[j])){clash.add(solid[i].id);clash.add(solid[j].id)}
+    for(const e of els)if((isSolid(e)||e.k==='zona'||e.k==='op')&&(e.x<-0.01||e.y<-0.01||e.x+e.w>L+0.01||e.y+e.h>A+0.01))clash.add(e.id);
+    const pas=byId('pas');
+    if(pas){
+      for(const e of els)if((isSolid(e)||e.k==='op'||(e.k==='zona'&&e!==pas))&&hit(e,pas))clash.add(e.id);
+      for(const id of FORK){const e=byId(id);if(e)fork.push({t:e,g:gap(e,pas),ok:gap(e,pas)<=1.5&&!solid.some(o=>o!==e&&o.x<e.x+e.w&&e.x<o.x+o.w&&(e.y>pas.y?(o.y<e.y&&o.y+o.h>pas.y+pas.h):(o.y>e.y+e.h&&o.y<pas.y)))})}
+    }
+    return{reach,clash,fork};
+  }
+
+  /* ---------- Dibujo ---------- */
+  function size(){
+    const s=$('plSvg'),px=zoom?(L+3.2)*27*zoom:0;
+    s.style.minWidth=px+'px';s.style.width=zoom>1?px+'px':'100%';
+  }
+  function draw(){
+    if(sel)group.clear();else for(const id of [...group])if(!byId(id))group.delete(id);
+    const s=$('plSvg'),is=issues(),clash=is.clash,T='font-size="0.42" class="lbl" fill="var(--paper-dim)"';
+    s.setAttribute('viewBox',`-1.6 -1.9 ${L+3.2} ${A+3.8}`);
+    s.classList.toggle('multi',$('plMulti').checked);
+    if(document.activeElement!==$('plL'))$('plL').value=L;
+    if(document.activeElement!==$('plA'))$('plA').value=A;
+    let h='<defs><marker id="plAr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--pl-red)"/></marker></defs>';
+    h+=`<rect x="0" y="0" width="${L}" height="${A}" fill="var(--bg)"/>`;
+    for(let x=0;x<=L;x++)h+=`<line x1="${x}" y1="0" x2="${x}" y2="${A}" stroke="${x%5?'var(--pl-grid)':'var(--line)'}" stroke-width="${x%5?0.03:0.04}"/>`;
+    for(let y=0;y<=A;y++)h+=`<line x1="0" y1="${y}" x2="${L}" y2="${y}" stroke="${y%5?'var(--pl-grid)':'var(--line)'}" stroke-width="${y%5?0.03:0.04}"/>`;
+    for(let x=0;x<L-0.8;x+=5)h+=`<text x="${x}" y="${A+0.75}" text-anchor="middle" ${T}>${x}</text>`;
+    h+=`<text x="${L}" y="${A+0.75}" text-anchor="middle" ${T}>${f1(L)}</text>`;
+    for(let y=0;y<=A;y+=4)h+=`<text x="-0.55" y="${y+0.15}" text-anchor="end" ${T}>${y}</text>`;
+    h+=`<rect x="0" y="0" width="${L}" height="${A}" fill="none" stroke="var(--paper)" stroke-width="0.12"/>`;
+    h+=`<text x="${L/2}" y="-0.6" font-size="0.5" text-anchor="middle" class="lbl" fill="var(--paper)">${L.toFixed(2)} m</text><text x="0" y="-0.6" ${T}>MURO DE ENFRENTE</text>`;
+    h+=`<text x="${L/2}" y="${A+1.45}" font-size="0.46" text-anchor="middle" class="lbl" fill="var(--pl-air)">MURO DEL FONDO · LÍNEA DE AIRE Y ELECTRICIDAD</text>`;
+    h+=`<text x="${L+0.8}" y="${A/2}" font-size="0.5" class="lbl" fill="var(--paper)" transform="rotate(90 ${L+0.8} ${A/2})" text-anchor="middle">${A.toFixed(2)} m</text>`;
+    const order={zona:0,fijo:1,aire:1,obs:2,maq:2,tar:3,op:4};
+    for(const e of [...els].sort((a,b)=>order[a.k]-order[b.k])){
+      const isS=sel===e.id||group.has(e.id),cx=e.w/2,cy=e.h/2;let b='';
+      if(e.k==='zona'){
+        b=`<rect width="${e.w}" height="${e.h}" fill="var(--panel-2)" fill-opacity="${e.dash?0.45:0.9}" stroke="var(--wood-dim)" stroke-width="0.04" ${e.dash?'stroke-dasharray="0.3 0.2"':''}/>`;
+        const lines=[];let cur='';const max=Math.max(8,Math.floor(e.w*3));
+        for(const w of e.n.split(' ')){if((cur+' '+w).trim().length>max&&cur){lines.push(cur);cur=w}else cur=(cur+' '+w).trim()}lines.push(cur);
+        b+=lines.slice(0,4).map((l,i)=>`<text x="0.25" y="${0.6+i*0.55}" font-size="0.44" class="lbl" fill="var(--paper-dim)">${esc(l)}</text>`).join('');
+        if(e.w>2&&e.h>1.2)b+=`<text x="${e.w-0.2}" y="${e.h-0.2}" text-anchor="end" ${T}>${f1(e.w)} × ${f1(e.h)} m</text>`;
+      }else if(e.k==='maq'||e.k==='obs'){
+        b=`<rect width="${e.w}" height="${e.h}" rx="0.05" fill="${e.k==='maq'?'var(--pl-steel)':'var(--brown)'}" stroke="var(--paper)" stroke-width="0.05"/>`;
+        const ws=(e.c||'').split(' ').filter(Boolean),half=Math.ceil(ws.length/2),l1=ws.slice(0,half).join(' '),l2=ws.slice(half).join(' ');
+        if(e.w>0.9&&l1)b+=`<text x="${cx}" y="${l2?cy-0.05:cy+0.14}" font-size="0.4" text-anchor="middle" class="lbl" fill="#fff">${esc(l1)}</text>`+(l2?`<text x="${cx}" y="${cy+0.4}" font-size="0.4" text-anchor="middle" class="lbl" fill="#fff">${esc(l2)}</text>`:'');
+      }else if(e.k==='tar'){
+        const lx=e.w>e.h;let sl='';for(let i=1;i<4;i++)sl+=lx?`<line x1="0.06" y1="${e.h*i/4}" x2="${e.w-0.06}" y2="${e.h*i/4}"/>`:`<line x1="${e.w*i/4}" y1="0.06" x2="${e.w*i/4}" y2="${e.h-0.06}"/>`;
+        b=`<rect width="${e.w}" height="${e.h}" rx="0.04" fill="#74552f" stroke="var(--pl-woodk)" stroke-width="0.04"/><g stroke="var(--pl-woodk)" stroke-opacity="0.3" stroke-width="0.03">${sl}</g><text x="${cx}" y="${cy+0.14}" font-size="0.36" text-anchor="middle" class="lbl" fill="#fff">${esc(e.c)}</text>`;
+      }else if(e.k==='op')b=`<circle cx="${cx}" cy="${cy}" r="${Math.min(cx,cy)}" fill="var(--bg)" stroke="var(--paper)" stroke-width="0.05"/><circle cx="${cx}" cy="${cy}" r="${Math.min(cx,cy)*0.4}" fill="var(--paper)"/>`;
+      else if(e.k==='aire')b=`<rect width="${e.w}" height="${e.h}" fill="var(--pl-air)"/>`;
+      else{
+        const v=e.h>=e.w,tx=v?-0.15:cx,ty=v?cy:-0.15;
+        b=`<rect width="${e.w}" height="${e.h}" fill="var(--orange-dim)" stroke="var(--paper)" stroke-width="0.05" stroke-dasharray="0.15 0.1"/><text x="${tx}" y="${ty}" font-size="0.4" text-anchor="middle" class="lbl" fill="var(--paper)" ${v?`transform="rotate(-90 ${tx} ${ty})"`:''}>${esc(e.c)}</text>`;
+      }
+      if(clash.has(e.id))b+=`<rect x="-0.06" y="-0.06" width="${e.w+0.12}" height="${e.h+0.12}" fill="none" stroke="var(--pl-red)" stroke-width="0.08"/>`;
+      if(isS)b+=`<rect x="-0.12" y="-0.12" width="${e.w+0.24}" height="${e.h+0.24}" fill="none" stroke="var(--pl-air)" stroke-width="0.08" stroke-dasharray="0.25 0.12"/>`;
+      h+=`<g class="el${e.k==='aire'?' fixed floor':e.k==='zona'&&!isS?' floor':''}" data-id="${esc(e.id)}" transform="translate(${e.x} ${e.y})"><title>${esc(e.n)}</title>${b}</g>`;
+    }
+    const F=flows();
+    if($('plFlow').checked)for(const f of F){const p=ctr(f.a),q=ctr(f.b);h+=`<path d="M${p[0]},${p[1]} L${q[0]},${p[1]} L${q[0]},${q[1]}" fill="none" stroke="var(--pl-red)" stroke-width="${Math.min(0.14,0.03+f.v*0.008)}" stroke-opacity="0.75" stroke-dasharray="0.2 0.12" marker-end="url(#plAr)" pointer-events="none"/>`}
+    if(drag&&drag.box){const b=drag.box;h+=`<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="var(--pl-air)" fill-opacity="0.15" stroke="var(--pl-air)" stroke-width="0.06" stroke-dasharray="0.25 0.12" pointer-events="none"/>`}
+    s.innerHTML=h;size();report(is,F);
+  }
+  function report({reach,clash,fork},F){
+    const p=params();let tm=0,tv=0;
+    const tag=(ok,a,b)=>`<td class="${ok?'':'bad'}">${ok?a:b}</td>`;
+    $('plTFlow').innerHTML=F.map(f=>{tm+=f.v*f.d;tv+=f.v;return`<tr><td>${esc(f.n)}</td><td class="num">${f1(f.v)}</td><td class="num">${f1(f.d)} m</td><td class="num">${f0(f.v*f.d)} m</td></tr>`}).join('');
+    $('plTFork').innerHTML=fork.map(r=>`<tr><td>${esc(r.t.n)}</td><td class="num">${f1(r.g)} m</td>${tag(r.ok,'con acceso','sin acceso')}</tr>`).join('');
+    $('plTReach').innerHTML=reach.map(r=>`<tr><td>${esc(r.t.n)}</td><td>${esc(r.m.n)}</td><td class="num">${f1(r.g)} m</td>${tag(r.ok,'al alcance','muy lejos')}</tr>`).join('')+(clash.size?`<tr><td colspan="4" class="bad">${clash.size} elementos se enciman, invaden el pasillo o salen de la nave (en rojo).</td></tr>`:'');
+    const nb=reach.filter(r=>!r.ok).length+clash.size+fork.filter(r=>!r.ok).length;
+    $('plKM').textContent=f0(tm)+' m';$('plKV').textContent=f1(tv);$('plKT').textContent=f0(p.tpd);$('plKA').textContent=nb;
+    $('plKAw').classList.toggle('warn',nb>0);
+    const t=p.tpd,h=t/2,m=1.05,pol=(6*t/10+3*t/13)*m+3*p.tb*m,bf=t*9.75*m+p.tb*p.ntb*0.52*m;
+    $('plTNum').innerHTML=[['Área de la nave',f1(L*A)+' m²'],['Tarimas de block por día (las dos líneas)',f0(t)],['Por línea',f0(h)],['Tablas de 40″ / 41.5″ / 20″ / 48″ por línea',`${f0(10*h)} / ${f0(3*h)} / ${f0(4*h)} / ${f0(3*h)}`],['Tacones de 4.5″ / 3.5″ por línea',`${f0(6*h)} / ${f0(3*h)}`],['Horas de cada sierra para tablas (8 cada 30 s)',f1(18*h*m/960)+' h'],['Tarimas de barrote por día',f0(p.tb)],['Polines por día (tacones + barrote, 5% merma)',f0(pol)],['Pies tablares por día',f0(bf)],['Días que dura un tráiler de 17,000 pt',f1(17000/bf)],['Días que duran 1,400 polines',f1(1400/pol)]].map(r=>`<tr><td>${r[0]}</td><td class="num">${r[1]}</td></tr>`).join('');
+  }
+
+  /* ---------- Edición ---------- */
+  const fld=(id,l,v,x)=>`<div class="field${x?' wide':''}"><label for="${id}">${l}</label><input id="${id}" ${x?'':'type="number" step="0.1"'} value="${esc(v)}"></div>`;
+  const btn=(id,t)=>`<button class="btn btn-ghost" id="${id}">${t}</button>`;
+  function duplicate(list){
+    push();const n=list.filter(e=>e.k!=='aire').map(e=>({...clone(e),id:newId(e.k),x:+(e.x+0.5).toFixed(2),y:+(e.y+0.5).toFixed(2)}));
+    els.push(...n);group.clear();sel=null;if(n.length===1)sel=n[0].id;else n.forEach(e=>group.add(e.id));changed();
+  }
+  function remove(ids){push();els=els.filter(e=>!ids.has(e.id));sel=null;group.clear();changed()}
+  function editor(){
+    const e=byId(sel),ed=$('plEd');
+    if(!e&&group.size){
+      const n=group.size;
+      ed.innerHTML=`<p class="pl-none"><b style="color:var(--paper)">${n} ${n===1?'elemento seleccionado':'elementos seleccionados'}.</b> Arrastra cualquiera de ellos o escribe cuántos metros recorrerlos.</p>${fld('plGX','A lo largo (+ derecha, − izq.)',0)}${fld('plGY','A lo ancho (+ abajo, − arriba)',0)}<div class="pl-acts">${btn('plGM','Recorrer')}${btn('plDup','Duplicar')}${btn('plDel','Eliminar')}${btn('plGC','Quitar selección')}</div>`;
+      $('plGM').onclick=()=>{const dx=parseFloat($('plGX').value)||0,dy=parseFloat($('plGY').value)||0;if(!dx&&!dy)return;push();for(const id of group){const o=byId(id);o.x=+(o.x+dx).toFixed(2);o.y=+(o.y+dy).toFixed(2)}changed()};
+      $('plGC').onclick=()=>{group.clear();refresh()};
+      $('plDup').onclick=()=>duplicate(els.filter(o=>group.has(o.id)));
+      $('plDel').onclick=()=>remove(new Set(group));
+      return;
+    }
+    if(!e||e.k==='aire'){ed.innerHTML='<p class="pl-none">Toca una máquina, tarima o zona en el plano para cambiar su nombre, medidas o posición.</p>';return}
+    ed.innerHTML=`<div class="field"><label for="plEK">Tipo</label><select id="plEK">${Object.keys(KINDS).map(k=>`<option value="${k}"${k===e.k?' selected':''}>${KINDS[k][0]}</option>`).join('')}</select></div>${fld('plEN','Nombre',e.n,1)}${e.k==='zona'||e.k==='op'?'':`<div class="field"><label for="plEC">Etiqueta corta</label><input id="plEC" style="width:150px" value="${esc(e.c)}"></div>`}${fld('plEX','X (m)',+e.x.toFixed(2))}${fld('plEY','Y (m)',+e.y.toFixed(2))}${fld('plEW','Largo (m)',+e.w.toFixed(2))}${fld('plEH','Ancho (m)',+e.h.toFixed(2))}<div class="pl-acts">${btn('plRot','Girar 90°')}${btn('plDup','Duplicar')}${btn('plDel','Eliminar')}</div>`;
+    const bind=(id,k,fn)=>{const i=$(id);if(i)i.addEventListener('change',()=>{const v=fn(i.value);if(v===null){i.value=e[k];return}push();e[k]=v;draw();queueSave()})};
+    const n=min=>v=>{const x=parseFloat(v);return Number.isFinite(x)&&x>=min?x:null};
+    bind('plEN','n',v=>v);bind('plEC','c',v=>v);bind('plEX','x',n(-50));bind('plEY','y',n(-50));bind('plEW','w',n(0.1));bind('plEH','h',n(0.1));
+    $('plEK').onchange=()=>{push();e.k=$('plEK').value;if(!e.c)e.c=e.n.slice(0,14);changed()};
+    $('plRot').onclick=()=>{push();const c=ctr(e);[e.w,e.h]=[e.h,e.w];e.x=+(c[0]-e.w/2).toFixed(2);e.y=+(c[1]-e.h/2).toFixed(2);changed()};
+    $('plDup').onclick=()=>duplicate([e]);
+    $('plDel').onclick=()=>remove(new Set([e.id]));
+  }
+
+  // Busca un hueco libre para el elemento nuevo; si no hay, lo deja al centro
+  function freeSpot(w,h){
+    const busy=els.filter(e=>e.k!=='aire'&&e.k!=='fijo');
+    for(let y=0.25;y+h<=A;y+=0.25)for(let x=0.25;x+w<=L;x+=0.25)if(!busy.some(b=>hit({x,y,w,h},b)))return{x,y,ok:true};
+    return{x:+((L-w)/2).toFixed(2),y:+((A-h)/2).toFixed(2),ok:false};
+  }
+  const kindDefaults=()=>{const k=KINDS[$('plNK').value];$('plNW').value=k[1];$('plNH').value=k[2]};
+  $('plNK').onchange=kindDefaults;
+  $('plAdd').onclick=()=>{
+    const k=$('plNK').value,w=parseFloat($('plNW').value),h=parseFloat($('plNH').value),n=$('plNN').value.trim()||KINDS[k][0]+(k==='maq'||k==='tar'||k==='zona'?' nueva':' nuevo');
+    if(!(w>=0.1&&h>=0.1)){customAlert('Escribe largo y ancho en metros (mínimo 0.1).');return}
+    const p=k==='fijo'?{x:-w,y:0.5,ok:true}:freeSpot(w,h);
+    push();const e={id:newId(k),k,c:k==='tar'?n.slice(0,9):n.slice(0,24),n,x:p.x,y:p.y,w,h};
+    els.push(e);group.clear();sel=e.id;$('plNN').value='';changed();
+    $('plScroll').scrollIntoView({behavior:'smooth',block:'nearest'});
+    if(!p.ok)customAlert('No hay un hueco libre de ese tamaño: quedó al centro del plano. Muévelo o agrega espacio a la nave.');
+  };
+
+  // Cambia el tamaño de la nave; dx/dy recorren todo cuando el espacio entra por la izquierda o por enfrente
+  function setNave(nl,na,dx,dy){
+    if(!(nl>=4&&na>=4&&nl<=200&&na<=200)){customAlert('La nave debe medir entre 4 y 200 m por lado.');refresh();return}
+    if(nl===L&&na===A)return;
+    push();
+    for(const e of els){
+      if(e.k==='aire'){e.x=0;e.y=na;e.w=nl;continue}
+      const full=e.x<=0.01&&e.w>=L-0.01,left=e.k==='fijo'&&e.x+e.w<=0.01,right=e.k==='fijo'&&e.x>=L-0.01,top=e.k==='fijo'&&e.y+e.h<=0.01,bottom=e.k==='fijo'&&e.y>=A-0.01;
+      if(full){e.x=0;e.w=nl}else if(right)e.x=nl;else if(!left)e.x=+(e.x+dx).toFixed(2);
+      if(bottom)e.y=na;else if(!top)e.y=+(e.y+dy).toFixed(2);
+    }
+    L=nl;A=na;changed();
+  }
+  $('plL').onchange=()=>setNave(parseFloat($('plL').value),A,0,0);
+  $('plA').onchange=()=>setNave(L,parseFloat($('plA').value),0,0);
+  $('plGrow').onclick=()=>{
+    const m=parseFloat($('plM').value)||0,s=$('plSide').value;if(!m)return;
+    const r=v=>+v.toFixed(2);
+    if(s==='der')setNave(r(L+m),A,0,0);else if(s==='izq')setNave(r(L+m),A,m,0);else if(s==='fondo')setNave(L,r(A+m),0,0);else setNave(L,r(A+m),0,m);
+  };
+
+  /* ---------- Arrastre ---------- */
+  function pt(ev){const s=$('plSvg'),p=s.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;return p.matrixTransform(s.getScreenCTM().inverse())}
+  const svg=$('plSvg');
+  svg.addEventListener('pointerdown',ev=>{
+    if(drag||ev.button>0)return;
+    const g=ev.target.closest('g.el'),e=g&&byId(g.dataset.id),multi=$('plMulti').checked||ev.shiftKey,p=pt(ev);
+    if(e&&group.has(e.id))drag={e,items:els.filter(o=>group.has(o.id)),tap:e.id,multi};
+    else if(multi){if(sel){group.add(sel);sel=null}drag={x0:p.x,y0:p.y,marq:true,tap:e&&e.k!=='aire'?e.id:null}}
+    else{
+      group.clear();
+      if(!e||e.k==='aire'){sel=null;refresh();return}
+      // Con el dedo, una zona se selecciona al tocarla y se arrastra hasta el segundo toque
+      if(ev.pointerType==='touch'&&e.k==='zona'&&sel!==e.id)drag={tapOnly:e.id};
+      else{sel=e.id;drag={e,items:[e]}}
+    }
+    if(drag.items){drag.sx=p.x;drag.sy=p.y;drag.snap=snap();drag.items=drag.items.map(o=>({o,x:o.x,y:o.y}))}
+    try{svg.setPointerCapture(ev.pointerId)}catch(e){}
+    draw();
+  });
+  svg.addEventListener('pointermove',ev=>{
+    if(!drag||drag.tapOnly)return;const p=pt(ev),r=v=>Math.round(v*20)/20;
+    if(drag.marq){const w=Math.abs(p.x-drag.x0),h=Math.abs(p.y-drag.y0);if(drag.box||Math.max(w,h)>0.2){drag.box={x:Math.min(p.x,drag.x0),y:Math.min(p.y,drag.y0),w,h};draw()}return}
+    const lead=drag.items.find(i=>i.o===drag.e),dx=r(lead.x+p.x-drag.sx)-lead.x,dy=r(lead.y+p.y-drag.sy)-lead.y;
+    if(!drag.moved){if(Math.hypot(p.x-drag.sx,p.y-drag.sy)<0.1)return;drag.moved=true}
+    for(const i of drag.items){i.o.x=+(i.x+dx).toFixed(2);i.o.y=+(i.y+dy).toFixed(2)}
+    draw();
+  });
+  const end=ev=>{
+    if(!drag)return;const d=drag,ok=ev.type==='pointerup';drag=null;
+    if(d.tapOnly){if(ok)sel=d.tapOnly}
+    else if(d.marq){
+      if(ok&&d.box){const b=d.box;for(const e of els)if(e.k!=='aire'&&e.x>=b.x&&e.y>=b.y&&e.x+e.w<=b.x+b.w&&e.y+e.h<=b.y+b.h)group.add(e.id)}
+      else if(ok&&d.tap)group.add(d.tap);
+    }else if(d.moved){
+      if(ok){hist.push(d.snap);if(hist.length>60)hist.shift();pending=null;changed();return}
+      restore(d.snap);
+    }else if(ok&&d.tap){if(d.multi)group.delete(d.tap);else{group.clear();sel=d.tap}}
+    if(pending){const x=pending;pending=null;receive(x)}else refresh();
+  };
+  svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);
+
+  /* ---------- Botones ---------- */
+  $('plIn').onclick=()=>{zoom=Math.min(4,(zoom||0.7)*1.3);size()};
+  $('plOut').onclick=()=>{zoom=zoom/1.3;if(zoom<0.45)zoom=0;size()};
+  $('plFit').onclick=()=>{zoom=0;size()};
+  $('plUndo').onclick=()=>{const h=hist.pop();if(!h){status('No hay más cambios que deshacer.');return}restore(h);changed()};
+  $('plFlow').onchange=draw;
+  $('plMulti').onchange=()=>{if($('plMulti').checked){if(sel){group.add(sel);sel=null}}else group.clear();refresh()};
+  $('plReset').onclick=async()=>{if(!await customConfirm('¿Volver al acomodo base de 36 × 12 m? Reemplaza el acomodo actual para todos. Puedes usar Deshacer.'))return;push();els=clone(DEF);L=36;A=12;sel=null;group.clear();changed()};
+  $('plCopy').onclick=async()=>{
+    const txt=`Nave: ${L.toFixed(2)} × ${A.toFixed(2)} m\n`+els.filter(e=>e.k!=='aire').map(e=>`${e.n}: x ${e.x.toFixed(2)}, y ${e.y.toFixed(2)}, ${e.w.toFixed(2)} × ${e.h.toFixed(2)} m`).join('\n');
+    $('plTxt').value=txt;try{await navigator.clipboard.writeText(txt);customAlert('Plano copiado.')}catch(e){customAlert('El navegador no dejó copiar; el texto quedó en el recuadro.')}
+  };
+  // El texto no dice de qué tipo es cada elemento: los conocidos se reconocen por nombre y los nuevos se deducen
+  function guess(n,w,h){
+    if(/^tarima/i.test(n))return'tar';if(/operador/i.test(n))return'op';if(/port[oó]n|puerta/i.test(n))return'fijo';
+    if(/zona|almac|pasillo|materia prima|producto|patio/i.test(n))return'zona';if(/m[aá]quina|sierra|armadora|horno|compresor/i.test(n))return'maq';
+    return w<=1.35&&h<=1.35?'tar':w*h>10?'zona':'maq';
+  }
+  $('plImp').onclick=async()=>{
+    const known=new Map();for(const e of [...els,...DEF])if(e.k!=='aire'){const l=known.get(e.n)||[];if(!l.some(o=>o.id===e.id))l.push(e);known.set(e.n,l)}
+    let nl=null,na=null,bad=0;const out=[],nuevos=[],used=new Set();
+    for(const line of $('plTxt').value.split(/\r?\n/)){
+      if(!line.trim())continue;
+      const nave=line.match(/^\s*Nave: ([\d.]+) × ([\d.]+) m\s*$/);if(nave){nl=+nave[1];na=+nave[2];continue}
+      const m=line.match(/^\s*(.*): x (-?[\d.]+), y (-?[\d.]+), ([\d.]+) × ([\d.]+) m\s*$/);if(!m){bad++;continue}
+      const [x,y,w,h]=m.slice(2).map(Number),n=m[1],same=known.get(n),k=(same||[]).find(e=>!used.has(e.id));
+      let e;if(k)e={...clone(k)};else if(same)e={...clone(same[0]),id:newId('d')};else{const t=guess(n,w,h);e={id:newId(t),k:t,c:n.slice(0,t==='tar'?9:24),n};nuevos.push(n+' ('+KINDS[t][0].toLowerCase()+')')}
+      used.add(e.id);out.push({...e,x,y,w,h});
+    }
+    if(!out.length){customAlert('No encontré elementos en el texto. Pega completo lo que copia “Copiar plano (texto)”.');return}
+    if(!await customConfirm('Encontré '+out.length+' elementos. ¿Reemplazar el acomodo actual para todos?'))return;
+    push();L=nl||36;A=na||12;els=[...out,{...DEF.find(e=>e.k==='aire'),y:A,w:L}];sel=null;group.clear();changed();
+    const msg=(bad?bad+' renglones no se pudieron leer. ':'')+(nuevos.length?'Elementos nuevos; revisa que el tipo sea correcto: '+nuevos.join(', ')+'.':'');
+    customAlert('Acomodo cargado. '+msg);
+  };
+
+  $('plParams').innerHTML=PARAMS.map(p=>`<div class="field"><label for="plP_${p[0]}">${p[1]}</label><input type="number" min="0" id="plP_${p[0]}" value="${p[2]}" step="${p[3]}"></div>`).join('');
+  for(const p of PARAMS)$('plP_'+p[0]).addEventListener('input',ev=>{par[p[0]]=parseFloat(ev.target.value)||0;draw();queueSave()});
+  kindDefaults();drawVers();refresh();
+  return{suscribir,flush};
+})();
 </script>
 </body>
 </html>
